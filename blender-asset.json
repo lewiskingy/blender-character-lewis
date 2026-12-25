@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "runtime": "blender-4.3",
+  "sdk": "1.0.0",
+  "kind": "props",
+  "title": "Northlight",
+  "version": "1.0.0",
+  "build": "build.py",
+  "library": "northlight.blend",
+  "units": "metres",
+  "up": "Z",
+  "exports": {
+    "Northlight": {
+      "type": "COLLECTION",
+      "description": "A 16 m coastal beacon. The entrance faces local negative Y.",
+      "anchors": {"Foot": "Base centre and parent for placement", "LensAnchor": "Optical centre at 13.35 m"},
+      "controls": []
+    }
+  },
+  "assets": {}
+}
