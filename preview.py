@@ -30,7 +30,16 @@ def append_checked(path):
     assert [o for o in objects if o.parent is None] == [root]
     assert root.location.length == 0 and rig.parent == root and group.asset_data
     assert len(rig.data.bones) == 17
-    assert all(img.packed_file for img in bpy.data.images if img.source == "FILE")
+    textures = [img for img in bpy.data.images if img.source == "FILE"]
+    assert {entry.filepath for img in textures for entry in img.packed_files} == {
+        "//textiles/stockinette.png",
+        "//textiles/caban_disp_1k.jpg",
+    }
+    for img in textures:
+        assert img.packed_file and img.colorspace_settings.name == "Non-Color"
+        assert all(f.filepath.startswith("//") for f in img.packed_files)
+    assert objects["Shirt • point collar.L"] and objects["Shirt • point collar.R"]
+    assert sum(o.name.endswith(" • nap") for o in objects) == 4
     assert all(item.library is None for item in bpy.data.user_map())
     for name, pos in {
         "EyeLine": (0, -0.15, 1.612),
@@ -109,7 +118,7 @@ def pose(group, angle, smile=0, blink=0, brow=0, yaw=0):
 
 def studio(group, mode):
     cover = mode == "cover"
-    full = mode in ("body", "rear", "side", "straight", "motion") or cover
+    full = mode in ("body", "rear", "side", "straight", "motion", "seated") or cover
     x = 1 if cover else 0
     root = group.objects["Placement"]
     root.location.x = x
@@ -231,6 +240,52 @@ def exercise(group, dest, samples):
         render(dest.with_name(f"{dest.stem}-{frame:02d}.jpg"), samples)
 
 
+def seated(group):
+    """Deep-flexion fit check on a 422 mm block. The film owns any transitions."""
+    rig = pose(group, -55, 0.38, yaw=11)
+
+    def turn(name, degrees):
+        b = rig.pose.bones[name]
+        q = b.bone.matrix_local.to_quaternion()
+        b.rotation_quaternion = (
+            q.inverted() @ Quaternion((1, 0, 0), radians(degrees)) @ q
+        )
+
+    for side in (".L", ".R"):
+        turn("Thigh" + side, -87)
+        turn("Shin" + side, 87)
+        turn("UpperArm" + side, -11)
+        turn("Forearm" + side, -51)
+    turn("Spine", 8)
+    bpy.context.view_layer.update()
+    foot = rig.pose.bones["Foot.L"]
+    delta = foot.bone.head_local - foot.head
+    hips = rig.pose.bones["Hips"]
+    hips.location = hips.bone.matrix_local.to_3x3().inverted() @ delta
+    bpy.context.view_layer.update()
+    for side in (".L", ".R"):
+        foot = rig.pose.bones["Foot" + side]
+        assert (foot.head - foot.bone.head_local).length < 0.0001
+        assert (foot.tail - foot.bone.tail_local).length < 0.0001
+    bpy.ops.mesh.primitive_cube_add()
+    seat = bpy.context.object
+    seat.scale = (0.24, 0.212, 0.211)
+    seat.rotation_euler = group.objects["Placement"].rotation_euler
+    seat.location = seat.rotation_euler.to_matrix() @ Vector(
+        (0, delta.y - 0.052, 0.211)
+    )
+    bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
+    edge = seat.modifiers.new("Roundover", "BEVEL")
+    edge.width = 0.014
+    edge.segments = 5
+    oak = bpy.data.materials.new("Test block • oak")
+    oak.diffuse_color = (0.32, 0.145, 0.061, 1)
+    seat.data.materials.append(oak)
+    scene.camera.data.ortho_scale = 1.71
+    scene.camera.location = (0.13, -6, 1.26)
+    aim(scene.camera, (0.13, 0, 0.68))
+
+
 def axis_vector(axis):
     return tuple(int(k == axis) for k in "XYZ")
 
@@ -249,6 +304,8 @@ if __name__ == "__main__":
     scene.render.resolution_x, scene.render.resolution_y = studio(group, mode)
     scene.render.resolution_percentage = int(options[1]) if len(options) > 1 else 100
     samples = int(options[2]) if len(options) > 2 else 24
+    if mode == "seated":
+        seated(group)
     if mode == "motion":
         exercise(group, Path(dest), samples)
     else:

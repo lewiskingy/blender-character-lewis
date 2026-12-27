@@ -1,5 +1,7 @@
 """Cut and fit the rest outfit around the FK skeleton."""
 
+from mathutils import Vector
+from cloth import fabric, stockinette, nap
 from math import sin, cos, pi, tau
 from studio import Fibres, g, grid, line, loft, mesh, mix, oval, paint, sides, smooth
 
@@ -20,6 +22,9 @@ def rib(count, depth, offset=0):
 
 
 def upper(skin, wool, ribbing, shirt, ivory):
+    thread = paint("Oxford thread", (0.58, 0.69, 0.75), 0.8)
+    yarn = paint("Heather • fibres", (0.061, 0.084, 0.042), 0.85, 0.3, tone=True)
+
     def throat(x, y, z):
         t = smooth((z - 1380) / 105)
         u = smooth((z - 1460) / 84)
@@ -44,15 +49,20 @@ def upper(skin, wool, ribbing, shirt, ivory):
             z - 1000, 160
         )
         dr += sin(3 * a + 0.038 * z) * 5 * g(z - 962, 85)
+        # A diagonal fold gathers above the rib. Side slack runs from the underarm.
+        dz = z - 963 - 41 * sin(2 * a + 0.35)
+        dr += 12 * g(dz, 17) - 8 * g(dz - 20, 12)
+        dr += 8 * sin(12 * a + z * 0.016) * g(z - 1090, 150) * abs(sin(a)) ** 2
+        dr += 6 * sin(8 * a + z * 0.011) * g(z - 1230, 105)
         return (
             x + dr * sin(a),
             y - dr * cos(a),
             z
-            - cos(a) * 38 * smooth((z - 1270) / 102)
+            - cos(a) * 54 * smooth((z - 1270) / 102)
             + 7 * sin(3 * a) * g(z - 950, 90),
         )
 
-    loft(
+    torso = loft(
         "Jumper • lambswool",
         wool,
         spine,
@@ -76,7 +86,7 @@ def upper(skin, wool, ribbing, shirt, ivory):
         ],
         n=96,
         detail=drape,
-        repeat=312,
+        repeat=226,
     )
     loft(
         "Jumper • waistband",
@@ -93,83 +103,112 @@ def upper(skin, wool, ribbing, shirt, ivory):
         n=384,
         detail=rib(96, 1.25),
         sub=0,
-        repeat=260,
+        repeat=181,
     )
-    loft(
+    collar_rib = loft(
         "Jumper • crew neck",
         ribbing,
         "Chest",
         [
-            (1362, 0, 0, 130, 118),
-            (1366, 0, 0, 135, 121),
-            (1374, 0, 0, 127, 117),
-            (1396, 0, 0, 102, 99),
-            (1402, 0, 0, 97, 96),
-            (1401, 0, 0, 92, 92),
+            (1355, 0, 0, 133, 123),
+            (1359, 0, 0, 139, 126),
+            (1367, 0, 0, 132, 121),
+            (1381, 0, 0, 108, 108),
+            (1386, 0, 0, 103, 105),
+            (1384, 0, 0, 99, 100),
         ],
         n=320,
         sub=0,
-        detail=rib(80, 1.1, 38),
-        repeat=280,
+        detail=rib(80, 1.75, 46),
+        repeat=190,
     )
-    loft(
-        "Shirt • button band",
-        shirt,
-        "Chest",
+    nap(torso, yarn, spine, 6800)
+    nap(collar_rib, yarn, "Chest", 1550)
+
+    # The open Oxford stand wraps round the neck. Its edges meet below the
+    # opening at centre front. Only the visible yoke is needed under the knit.
+    def stand(a, t):
+        return (
+            (110 - 26 * t) * sin(a),
+            4 - (114 - 35 * t) * cos(a),
+            1355 + 67 * t - (50 - 23 * t) * cos(a),
+        )
+
+    def finish_panel(obj):
+        m = obj.modifiers.new("Double cloth", "SOLIDIFY")
+        m.thickness = 0.0022
+        m.offset = 0
+        m = obj.modifiers.new("Turned edge", "BEVEL")
+        m.width = 0.0009
+        m.segments = 3
+
+    oval("Shell • placket", ivory, (0, -94, 1351), (4.8, 1.9, 4.8), "Chest")
+    line(
+        "Placket • thread",
+        thread,
         [
-            (1372, 0, 0, 98, 100),
-            (1394, 0, 1, 95, 95),
-            (1416, 0, 2, 91, 88),
-            (1429, 0, 2, 90, 87),
-            (1432, 0, 2, 84, 81),
+            (-1.4, -95, 1350),
+            (-0.5, -96.2, 1350.6),
+            (0.5, -96.2, 1351.4),
+            (1.4, -95, 1352),
         ],
-        detail=rib(0, 0, 24),
+        0.55,
+        "Chest",
     )
-    oval("Pearl button", ivory, (0, -96, 1378), (5, 2.7, 5), "Chest")
     for s, side in sides:
+        pts = []
+        for j in range(21):
+            t = j / 20
+            opening = 0.121 * smooth((t - 0.48) / 0.52)
+            for i in range(49):
+                a = s * (opening + (pi - opening) * i / 48)
+                pts.append(stand(a, t))
+        finish_panel(
+            mesh(
+                "Shirt • stand" + side,
+                shirt,
+                pts,
+                grid(49, 21, False, flip=s < 0),
+                "Chest",
+            )
+        )
 
         def collar(u, v):
-            # The inner edge rolls over the band, with a turned-out point.
-            top = mix((9, -89, 1408), (87, -22, 1424), u)
-            tip = mix((57, -115, 1338), (110, -55, 1380), u)
-            x, y, z = mix(top, tip, v)
+            # Continuous roll from the nape to a conventional long point.
+            a = 0.12 + u * (pi - 0.12)
+            front = g(u, 0.26)
+            a += 0.235 * v * front
+            x, y, z = stand(a, 1)
+            roll = 2 + 4 * sin(pi * v) + v * (12 + 40 * front)
+            length = (
+                36 + 28 * g(u, 0.095) * g(u, 0.17) + 7 * front - 3 * g(u - 0.15, 0.08)
+            )
             return (
-                s * (x + 10 * sin(pi * u)),
-                y - 20 * sin(pi * u) - 7 * sin(pi * v),
-                z + 8 * sin(pi * u),
+                s * (x + roll * sin(a)),
+                y - roll * cos(a),
+                z + 2 * sin(pi * v) - v * length,
             )
 
-        pts = [collar(i / 24, j / 18) for j in range(19) for i in range(25)]
-        o = mesh(
-            "Shirt • collar" + side,
-            shirt,
-            pts,
-            grid(25, 19, False, flip=s > 0),
-            "Chest",
+        pts = [collar(i / 60, j / 24) for j in range(25) for i in range(61)]
+        finish_panel(
+            mesh(
+                "Shirt • point collar" + side,
+                shirt,
+                pts,
+                grid(61, 25, False, flip=s > 0),
+                "Chest",
+            )
         )
-        m = o.modifiers.new("Fold", "SOLIDIFY")
-        m.thickness = 0.003
-        b = o.modifiers.new("Rolled edge", "BEVEL")
-        b.width = 0.0013
-        b.segments = 3
-        sprig = Fibres()
-        for j in range(3):
-            for i in range(4):
-                a = 0.10 + 0.23 * i + 0.09 * (j % 2)
-                h = 0.2 + 0.3 * j
-                sprig.add(
-                    [collar(a + 0.04 * t, h + 0.11 * t) for t in [-1, 0, 1]], 0.52
-                )
-                for k in [-1, 1]:
-                    for d in [0, 0.075]:
-                        sprig.add(
-                            [
-                                collar(a + 0.067 * k * t, h + d - 0.074 * t)
-                                for t in [0, 0.45, 1]
-                            ],
-                            [0.4, 1.55, 0.14],
-                        )
-        sprig.finish("Shirt • wheat print" + side, ivory, "Chest")
+
+        def stitch(u, v):
+            p = Vector(collar(u, v))
+            du = Vector(collar(u + 0.001, v)) - p
+            dv = Vector(collar(u, v + 0.001)) - p
+            return p - s * du.cross(dv).normalized() * 1.12
+
+        edge = [stitch(0.009, i / 24) for i in range(1, 24)]
+        edge.extend(stitch(i / 60, 0.96) for i in range(1, 59))
+        line("Collar • edge stitch" + side, thread, edge, 0.39, "Chest")
 
         def arm(x, y, z):
             top = smooth((z - 984) / 120)
@@ -183,6 +222,10 @@ def upper(skin, wool, ribbing, shirt, ivory):
         def folds(a, j, p):
             x, y, z = p
             dr = 2.7 * sin(9 * a + 0.012 * z) * g(z - 971, 129)
+            dr += 4.6 * sin(a * 5 + s * 1.3 + z * 0.021) * g(z - 1122, 145)
+            dr += 6 * g(z - 1038 - 27 * sin(a + s), 13) - 6 * g(
+                z - 1021 - 27 * sin(a + s), 12
+            )
             return (
                 x + dr * sin(a),
                 y - dr * cos(a),
@@ -192,7 +235,7 @@ def upper(skin, wool, ribbing, shirt, ivory):
                 - 22 * cos(a) * smooth((z - 1240) / 90),
             )
 
-        loft(
+        sleeve = loft(
             "Jumper • sleeve" + side,
             wool,
             arm,
@@ -220,8 +263,9 @@ def upper(skin, wool, ribbing, shirt, ivory):
                 ]
             ],
             detail=folds,
-            repeat=312,
+            repeat=226,
         )
+        nap(sleeve, yarn, arm, 2100)
         loft(
             "Jumper • cuff" + side,
             ribbing,
@@ -240,7 +284,7 @@ def upper(skin, wool, ribbing, shirt, ivory):
             n=160,
             detail=rib(40, 1.2),
             sub=0,
-            repeat=260,
+            repeat=181,
         )
         loft(
             "Shirt • cuff" + side,
@@ -376,7 +420,7 @@ def trousers(denim, trim, stitch):
                 (912, 98, 4, 98, 128),
             ]
         ]
-        loft(
+        panel = loft(
             "Jeans • straight cut" + side,
             denim,
             leg,
@@ -384,6 +428,15 @@ def trousers(denim, trim, stitch):
             detail=crease,
             repeat=176,
         )
+        wash = panel.data.color_attributes.new(
+            name="Wash", type="FLOAT_COLOR", domain="POINT"
+        )
+        for v in panel.data.vertices:
+            x, y, z = v.co * 1000
+            centre = g(abs(x) - 110, 68)
+            worn = centre * (g(z - 585, 138) + 0.44 * g(z - 375, 155)) * smooth(-y / 80)
+            value = 0.54 + 1.15 * worn + 0.115 * sin(51 * z + 4 * x)
+            wash.data[v.index].color = (value, value, 0.23 + 0.77 * value, 1)
         loft(
             "Jeans • turn-up" + side,
             trim,
@@ -547,11 +600,14 @@ def shoes(ivory):
 
 def dress():
     skin = paint("Skin • hands", (0.64, 0.288, 0.175), 0.52, grain=100)
-    wool = paint("Moss • wool", (0.026, 0.064, 0.038), 0.73, 0.105, cloth=0.0018)
-    ribbing = paint("Moss • rib", (0.021, 0.048, 0.031), 0.69, 0.10, cloth=0.0013)
-    shirt = paint("Claret • poplin", (0.205, 0.034, 0.045), 0.54, 0.12, grain=175)
+    knit = stockinette()
+    wool = fabric(
+        "Moss • lambswool", (0.004, 0.011, 0.006), (0.066, 0.115, 0.063), knit
+    )
+    ribbing = fabric("Moss • rib", (0.004, 0.009, 0.004), (0.056, 0.094, 0.048), knit)
+    shirt = paint("Sky • Oxford", (0.32, 0.484, 0.607), 0.78, 0.08, grain=160)
     ivory = paint("Parchment", (0.86, 0.742, 0.542), 0.51)
-    denim = paint("Midnight • denim", (0.012, 0.029, 0.066), 0.69, 0.065, cloth=0.00075)
+    denim = fabric("Indigo • twill", (0.003, 0.007, 0.016), (0.032, 0.067, 0.126))
     trim = paint("Indigo • reverse", (0.034, 0.071, 0.123), 0.66, 0.14, cloth=0.0008)
     stitch = paint("Flax", (0.39, 0.201, 0.078), 0.55)
     upper(skin, wool, ribbing, shirt, ivory)

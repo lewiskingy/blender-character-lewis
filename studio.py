@@ -1,7 +1,7 @@
 """Shared mesh and shading tools. Author in mm, store in metres."""
 
 import bpy
-from math import cos, sin, pi, tau, exp
+from math import cos, sin, pi, tau, exp, dist
 from mathutils import Vector
 from pathlib import Path
 from random import Random
@@ -66,7 +66,8 @@ def paint(name, rgb, rough=0.48, sheen=0, metal=0, tone=False, grain=0, cloth=0)
             pic.colorspace_settings.name = "Non-Color"
             if not pic.packed_file:
                 pic.pack()
-                pic.filepath = "//textiles/caban_disp_1k.jpg"
+                pic.filepath_raw = "//textiles/caban_disp_1k.jpg"
+                pic.packed_files[0].filepath = pic.filepath
             n = node("TexImage", -720, 0)
             n.image = pic
             tree.links.new(tex.outputs["UV"], n.inputs[0])
@@ -168,12 +169,21 @@ def loft(name, mat, bone, profile, n=64, sub=2, detail=None, repeat=0):
     if repeat:
         uv = obj.data.uv_layers.new()
         width = tau * max((r[3] + r[4]) / 2 for r in profile)
+        # Measure courses along the fabric, including the horizontal shoulder
+        # run and the return at the top of a rolled cuff.
+        courses = [0.0]
+        for lower, upper in zip(profile, profile[1:]):
+            length = dist(lower[:3], upper[:3])
+            taper = ((upper[3] - lower[3]) + (upper[4] - lower[4])) * 0.5
+            courses.append(courses[-1] + (length**2 + taper**2) ** 0.5)
+        # Integer stitch tiles close across the seam.
+        tiles = max(1, round(width / repeat))
         for poly in obj.data.polygons:
             for l in poly.loop_indices:
                 j, i = divmod(obj.data.loops[l].vertex_index, n)
                 if i == 0 and poly.index % n == n - 1:
                     i = n
-                uv.data[l].uv = (i / n * width / repeat, profile[j][0] / repeat)
+                uv.data[l].uv = (i / n * tiles, courses[j] / repeat)
     return obj
 
 
