@@ -1,52 +1,255 @@
-"""Reopen the exported collection and render its cover in a separate scene."""
+"""Append and verify the character. Studio, pose and cameras stay in this file."""
 
+import json
 import sys
+import time
 from pathlib import Path
+from math import radians, sin, cos, pi
 import bpy
-from mathutils import Vector
-
-library, cover = sys.argv[sys.argv.index("--") + 1 :]
-bpy.ops.wm.read_factory_settings(use_empty=True)
-s = bpy.context.scene
-with bpy.data.libraries.load(str(Path(library).resolve()), link=False) as (src, dst):
-    assert "Northlight" in src.collections
-    dst.collections = ["Northlight"]
-collection = dst.collections[0]
-s.collection.children.link(collection)
-assert collection.objects["LensAnchor"].parent == collection.objects["Foot"]
-assert all(obj.type in {"MESH", "EMPTY"} for obj in collection.objects)
-target = Vector((0, 0, 7.6))
+import _cycles
+from mathutils import Vector, Quaternion
 
 
-def aim(obj):
-    obj.rotation_euler = (target - obj.location).to_track_quat("-Z", "Y").to_euler()
+def append_checked(path):
+    manifest = json.loads(Path(__file__).with_name("blender-asset.json").read_text())
+    start = time.perf_counter()
+    with bpy.data.libraries.load(str(path.resolve()), link=False) as (src, dst):
+        assert set(src.collections) == set(manifest["exports"])
+        assert not src.cameras and not src.lights and not src.actions
+        dst.collections = ["Lewis"]
+    group = dst.collections[0]
+    scene.collection.children.link(group)
+    bpy.context.view_layer.update()
+    print(f"Append and evaluate {time.perf_counter()-start:.3f} s")
+    objects = group.objects
+    root = objects["Placement"]
+    rig = objects["Lewis Rig"]
+    spec = manifest["exports"]["Lewis"]
+    assert all(name in objects for name in spec["anchors"])
+    assert all(rig[name] == 0 for name in spec["controls"])
+    assert [o for o in objects if o.parent is None] == [root]
+    assert root.location.length == 0 and rig.parent == root and group.asset_data
+    assert len(rig.data.bones) == 17
+    assert all(img.packed_file for img in bpy.data.images if img.source == "FILE")
+    assert all(item.library is None for item in bpy.data.user_map())
+    for name, pos in {
+        "EyeLine": (0, -0.15, 1.612),
+        "Crown": (0, 0, 1.803),
+        "Grip.L": (0.29, -0.062, 0.757),
+        "Grip.R": (-0.29, -0.062, 0.757),
+    }.items():
+        assert (objects[name].matrix_world.translation - Vector(pos)).length < 0.0001
+    meshes = [obj for obj in objects if obj.type == "MESH"]
+    assert all(obj.parent == rig and obj.modifiers[0].object == rig for obj in meshes)
+    z = [v[2] for obj in meshes for v in obj.bound_box]
+    assert abs(min(z)) < 0.001 and abs(max(z) - 1.8034) < 0.001
+    # Transform the appended collection, then rewind the same pose.
+    for t in (1, 0.5, 0):
+        root.location.x = t
+        root.rotation_euler.z = 0.5 * t
+        for control in spec["controls"]:
+            rig[control] = t
+        rig.update_tag()
+        bpy.context.view_layer.update()
+        assert (
+            objects["Crown"].matrix_world.translation - Vector((t, 0, 1.803))
+        ).length < 0.0001
+        for obj in meshes:
+            keys = obj.data.shape_keys
+            if keys:
+                assert all(abs(k.value - t) < 0.0001 for k in list(keys.key_blocks)[1:])
+    return group
 
 
-for position, colour, power in [
-    ((-9, -11, 21), (1, 0.77, 0.57), 6200),
-    ((5, 6, 16), (0.52, 0.85, 1), 5100),
-    ((9, -7, 10), (0.5, 0.74, 1), 1450),
-]:
-    bpy.ops.object.light_add(type="AREA", location=position)
-    light = bpy.context.object
-    aim(light)
-    light.data.energy, light.data.size, light.data.color = power, 9, colour
-bpy.ops.mesh.primitive_plane_add(size=1000, location=(0, 0, -0.01))
-mat = bpy.data.materials.new("Sea slate")
-mat.diffuse_color = (0.024, 0.085, 0.12, 1)
-bpy.context.object.data.materials.append(mat)
-s.world = bpy.data.worlds.new("Harbour")
-s.world.color = (0.22, 0.36, 0.48)
-bpy.ops.object.camera_add(location=(16, -29, 18))
-s.camera = bpy.context.object
-aim(s.camera)
-s.camera.data.type = "ORTHO"
-s.camera.data.ortho_scale = 33
-s.render.engine = "CYCLES"
-s.cycles.samples = 20
-s.view_settings.look = "AgX - Medium High Contrast"
-s.render.resolution_x, s.render.resolution_y, s.render.resolution_percentage = 1280, 720, 100
-s.render.image_settings.file_format = "JPEG"
-s.render.image_settings.quality = 92
-s.render.filepath = str(Path(cover).resolve())
-bpy.ops.render.render(write_still=True)
+def aim(o, target):
+    o.rotation_euler = (Vector(target) - o.location).to_track_quat("-Z", "Y").to_euler()
+
+
+def light(loc, target, power, size, color):
+    bpy.ops.object.light_add(type="AREA", location=loc)
+    o = bpy.context.object
+    aim(o, target)
+    o.data.shape = "DISK"
+    o.data.energy = power
+    o.data.size = size
+    o.data.color = color
+    return o
+
+
+def backdrop():
+    # A seamless curved sweep, including the floor beneath the shoes.
+    path = [(-2, 0), (1.0, 0)]
+    for i in range(1, 33):
+        a = pi * i / 64
+        path.append((1 + 1.25 * sin(a), 1.25 * (1 - cos(a))))
+    path.append((2.25, 8))
+    data = bpy.data.meshes.new("Sweep")
+    data.from_pydata(
+        [(x, y, z - 0.001) for y, z in path for x in (-10, 10)],
+        [],
+        [(i, i + 1, i + 3, i + 2) for i in range(0, len(path) * 2 - 2, 2)],
+    )
+    o = bpy.data.objects.new("Sweep", data)
+    scene.collection.objects.link(o)
+    mat = bpy.data.materials.new("Fjord")
+    mat.diffuse_color = (0.055, 0.144, 0.173, 1)
+    mat.roughness = 0.94
+    data.materials.append(mat)
+
+
+def pose(group, angle, smile=0, blink=0, brow=0, yaw=0):
+    group.objects["Placement"].rotation_euler.z = radians(angle)
+    rig = group.objects["Lewis Rig"]
+    rig["Smile"], rig["Blink"], rig["BrowLift"] = smile, blink, brow
+    rig.pose.bones["Head"].rotation_mode = "XYZ"
+    rig.pose.bones["Head"].rotation_euler.y = radians(yaw)
+    rig.update_tag()
+    return rig
+
+
+def studio(group, mode):
+    cover = mode == "cover"
+    full = mode in ("body", "rear", "side", "straight", "motion") or cover
+    x = 1 if cover else 0
+    root = group.objects["Placement"]
+    root.location.x = x
+    bpy.ops.object.camera_add()
+    scene.camera = cam = bpy.context.object
+    cam.data.type = "ORTHO"
+    scene.world = bpy.data.worlds.new("Cool studio")
+    scene.world.color = (0.075, 0.103, 0.15)
+    backdrop()
+    if full:
+        cam.data.ortho_scale = 3.65 if cover else 2.075
+        cam.location = (0, -10, 1.69)
+        aim(cam, (0, 0, 0.92))
+        a = dict(straight=0, side=-90, rear=-163).get(mode, -18)
+        pose(group, a, 0.56 if mode in ("body", "cover") else 0, yaw=9 if cover else 0)
+        light((x + 0.93, -1.65, 2.93), (x, 0, 1.15), 96, 1.45, (1, 0.81, 0.67))
+        light((x - 1.3, -2, 1.52), (x, 0, 1.1), 50, 2, (0.71, 0.87, 1))
+        light((x - 0.65, 1, 2.37), (x, 0, 1.3), 106, 1.1, (1, 0.76, 0.54))
+        light((x, -0.7, 0.45), (x, 0, 0.45), 6, 1.5, (0.76, 0.88, 1))
+    if not full or cover:
+        model = group
+        scale = 3.51 if cover else 1
+        if cover:
+            # Second, independently posed copy in the foreground.
+            with bpy.data.libraries.load(str(library.resolve()), link=False) as (
+                src,
+                dst,
+            ):
+                dst.collections = ["Lewis"]
+            model = dst.collections[0]
+            scene.collection.children.link(model)
+            for obj in model.objects:
+                if obj.type in {"EMPTY", "ARMATURE"}:
+                    # Resolve by semantic role, even with Blender's numeric suffix.
+                    if obj.parent is None:
+                        big = obj
+                    if obj.type == "ARMATURE":
+                        rig = obj
+            big.scale = (scale,) * 3
+            big.location = (-0.62, -4, 2.081 - 1.802 * scale)
+            big.rotation_euler.z = radians(31)
+            rig["Smile"] = 0.86
+            rig["BrowLift"] = 0.27
+            rig.pose.bones["Head"].rotation_mode = "XYZ"
+            rig.pose.bones["Head"].rotation_euler = (0.015, -0.19, 0.037)
+            rig.update_tag()
+            target = big.location + Vector((0, 0, 1.6 * scale))
+        else:
+            target = Vector((0, 0, 1.575))
+            cam.data.ortho_scale = 0.61
+            cam.location = (0, -3, 1.68)
+            aim(cam, target)
+            a = {"front": 0, "profile": -90, "back": -170}.get(mode, -26)
+            pose(
+                model,
+                a,
+                0.9 if mode == "smile" else 0,
+                {"blink": 1.0, "half": 0.5}.get(mode, 0),
+            )
+
+        def portrait_light(delta, power, size, color):
+            lamp = light(
+                target + Vector(delta) * scale,
+                target,
+                power * scale**2,
+                size * scale,
+                color,
+            )
+            if cover:
+                lamp.light_linking.receiver_collection = model
+
+        portrait_light((0.82, -1.27, 0.99), 53, 0.94, (1, 0.81, 0.64))
+        portrait_light((-1.23, -1.32, 0.24), 23, 1.45, (0.67, 0.83, 1))
+        portrait_light((-0.68, 0.79, 0.7), 74, 0.81, (1, 0.71, 0.51))
+        portrait_light((0.28, -1.25, 0.4), 4, 0.21, (1, 0.94, 0.87))
+    return (1280, 720) if cover else (800, 1200) if full else (900, 900)
+
+
+def render(dest, samples):
+    scene.cycles.samples = samples
+    scene.render.image_settings.file_format = "JPEG"
+    scene.render.image_settings.quality = 95
+    scene.render.filepath = str(dest.resolve())
+    bpy.ops.render.render(write_still=True)
+
+
+def exercise(group, dest, samples):
+    # Consecutive frames in a throwaway scene. No action goes into the library.
+    rig = group.objects["Lewis Rig"]
+    initial = group.objects["Grip.L"].matrix_world.translation.copy()
+    for frame, t in enumerate([0, 0.25, 0.5, 0.75, 1], 1):
+        scene.frame_set(frame)
+        pose(group, -18 + 6 * t, t, 1 - abs(1 - 2 * t), t, 18 * t)
+        for name, axis, degrees in [
+            ("Forearm.L", "X", -56),
+            ("UpperArm.L", "Y", -12),
+            ("Hand.L", "X", -7),
+            ("UpperArm.R", "X", 9),
+            ("Forearm.R", "X", -13),
+            ("Thigh.R", "X", -9),
+            ("Shin.R", "X", 16),
+            ("Foot.R", "X", -7),
+            ("Chest", "Z", 4),
+            ("Spine", "X", 2),
+            ("Neck", "Z", 4),
+        ]:
+            b = rig.pose.bones[name]
+            rest = b.bone.matrix_local.to_quaternion()
+            b.rotation_quaternion = (
+                rest.inverted()
+                @ Quaternion(axis_vector(axis), radians(t * degrees))
+                @ rest
+            )
+        bpy.context.view_layer.update()
+        if frame == 5:
+            assert (
+                group.objects["Grip.L"].matrix_world.translation - initial
+            ).length > 0.17
+        render(dest.with_name(f"{dest.stem}-{frame:02d}.jpg"), samples)
+
+
+def axis_vector(axis):
+    return tuple(int(k == axis) for k in "XYZ")
+
+
+if __name__ == "__main__":
+    source, dest, *options = sys.argv[sys.argv.index("--") + 1 :]
+    library = Path(source)
+    mode = options[0] if options else "cover"
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    scene = bpy.context.scene
+    group = append_checked(library)
+    scene.render.engine = "CYCLES"
+    scene.cycles.max_bounces = 4
+    scene.cycles.use_denoising = _cycles.with_openimagedenoise
+    scene.view_settings.look = "AgX - Medium High Contrast"
+    scene.render.resolution_x, scene.render.resolution_y = studio(group, mode)
+    scene.render.resolution_percentage = int(options[1]) if len(options) > 1 else 100
+    samples = int(options[2]) if len(options) > 2 else 24
+    if mode == "motion":
+        exercise(group, Path(dest), samples)
+    else:
+        render(Path(dest), samples)
