@@ -6,6 +6,7 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import studio
+import controls
 from studio import link, xyz, sides
 from portrait import portrait
 from tailoring import dress
@@ -47,7 +48,9 @@ def skeleton():
         bone("Thigh" + side, "Hips", (100 * s, 0, 865), (118 * s, -20, 493))
         bone("Shin" + side, "Thigh" + side, (118 * s, -20, 493), (134 * s, 0, 99))
         bone("Foot" + side, "Shin" + side, (134 * s, 0, 99), (145 * s, -147, 37))
+    hidden = controls.extend(data, bone)
     bpy.ops.object.mode_set(mode="OBJECT")
+    controls.setup(rig, hidden)
     for name in ["Smile", "Blink", "BrowLift"]:
         rig[name] = 0.0
         rig.id_properties_ui(name).update(min=0.0, max=1.0, default=0.0)
@@ -77,6 +80,7 @@ def build(dest):
     studio.rig = skeleton()
     portrait()
     dress()
+    controls.correctives()
     group.asset_mark()
     bpy.context.view_layer.update()
     for screen in bpy.data.screens:

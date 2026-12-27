@@ -29,7 +29,7 @@ def append_checked(path):
     assert all(rig[name] == 0 for name in spec["controls"])
     assert [o for o in objects if o.parent is None] == [root]
     assert root.location.length == 0 and rig.parent == root and group.asset_data
-    assert len(rig.data.bones) == 17
+    assert len(rig.data.bones) == 107
     textures = [img for img in bpy.data.images if img.source == "FILE"]
     assert {entry.filepath for img in textures for entry in img.packed_files} == {
         "//textiles/stockinette.png",
@@ -57,7 +57,7 @@ def append_checked(path):
         root.location.x = t
         root.rotation_euler.z = 0.5 * t
         for control in spec["controls"]:
-            rig[control] = t
+            rig[control] = float(t)
         rig.update_tag()
         bpy.context.view_layer.update()
         assert (
@@ -66,8 +66,63 @@ def append_checked(path):
         for obj in meshes:
             keys = obj.data.shape_keys
             if keys:
-                assert all(abs(k.value - t) < 0.0001 for k in list(keys.key_blocks)[1:])
+                for k in list(keys.key_blocks)[1:]:
+                    expected = t if k.name in spec["controls"] else 0
+                    assert abs(k.value - expected) < 0.0001, (k.name, k.value, expected)
+    check_controls(objects)
     return group
+
+
+def check_controls(objects):
+    """Exercise the library without a performance or changes to the saved pose."""
+    rig = objects["Lewis Rig"]
+    bones = rig.pose.bones
+    update = bpy.context.view_layer.update
+    for side in [".L", ".R"]:
+        assert rig.id_properties_ui("Thumb" + side).as_dict()["min"] == -0.25
+        assert (
+            bones["HandIK" + side].custom_shape and bones["FootIK" + side].custom_shape
+        )
+        for name in ["FootIK", "HandIK"]:
+            rig[name + side] = 1.0
+        rig["Thumb" + side] = -0.16
+        rig["Index" + side] = 0.8
+    rig.update_tag()
+    update()
+    for side in [".L", ".R"]:
+        for end in ["Hand", "Foot"]:
+            b = bones[end + side]
+            assert (b.head - b.bone.head_local).length < 0.0001
+        for digit in ["Index", "Thumb"]:
+            tip = bones[digit + ".3" + side]
+            assert (tip.tail - tip.bone.tail_local).length > 0.002
+        still = bones["Little.3" + side]
+        assert (still.tail - still.bone.tail_local).length < 0.0001
+
+    hips = bones["Hips"]
+    hips.location = hips.bone.matrix_local.to_3x3().inverted() @ Vector(
+        (0, 0.12, -0.18)
+    )
+    bones["HandIK.L"].location = (0.03, -0.185, 0.21)
+    bones["Ball.R"].rotation_quaternion = Quaternion((1, 0, 0), radians(18))
+    bones["Gaze"].location = (0.12, 0, -0.1)
+    update()
+    assert (bones["Foot.L"].head - bones["Foot.L"].bone.head_local).length < 0.0002
+    assert (bones["Toe.R"].tail - bones["Toe.R"].bone.tail_local).length < 0.0002
+    assert bones["Foot.R"].head.z > 0.12
+    assert (bones["Hand.L"].head - bones["HandIK.L"].head).length < 0.0002
+    keys = objects["Iris.R"].data.shape_keys.key_blocks
+    assert keys["Look +X"].value > 0.59 and keys["Look -Z"].value > 0.69
+    for name in ["Hips", "HandIK.L", "Ball.R", "Gaze"]:
+        bones[name].location = (0, 0, 0)
+        bones[name].rotation_quaternion = (1, 0, 0, 0)
+    for name in ["FootIK", "HandIK", "Thumb", "Index"]:
+        for side in [".L", ".R"]:
+            rig[name + side] = 0.0
+    rig.update_tag()
+    update()
+    for name in ["Hand.L", "Toe.R", "Hips", "Gaze"]:
+        assert (bones[name].head - bones[name].bone.head_local).length < 0.0001, name
 
 
 def aim(o, target):

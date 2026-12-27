@@ -1,6 +1,7 @@
-"""Cut and fit the rest outfit around the FK skeleton."""
+"""Cut and fit the rest outfit around the animation skeleton."""
 
 from mathutils import Vector
+from controls import joints, digits, tips
 from cloth import fabric, stockinette, nap
 from math import sin, cos, pi, tau
 from studio import Fibres, g, grid, line, loft, mesh, mix, oval, paint, sides, smooth
@@ -212,11 +213,14 @@ def upper(skin, wool, ribbing, shirt, ivory):
 
         def arm(x, y, z):
             top = smooth((z - 984) / 120)
-            shoulder = smooth((z - 1260) / 128) * smooth((245 - abs(x)) / 97)
+            shoulder = smooth((z - 1145) / 226)
+            collar = shoulder * smooth((236 - abs(x)) / 91)
             return [
-                ("Forearm" + side, 1 - top),
+                ("Forearm" + side, (1 - top) * smooth((z - 840) / 190)),
+                ("Twist" + side, (1 - top) * (1 - smooth((z - 840) / 190))),
                 ("UpperArm" + side, top - shoulder),
-                ("Chest", shoulder),
+                ("Clavicle" + side, shoulder - collar),
+                ("Chest", collar),
             ]
 
         def folds(a, j, p):
@@ -255,7 +259,9 @@ def upper(skin, wool, ribbing, shirt, ivory):
                     (1074, 272, -3, 79),
                     (1098, 268, 0, 68),
                     (1145, 258, 0, 75),
+                    (1185, 247, 0, 78),
                     (1227, 238, 1, 81),
+                    (1266, 225, 1, 83),
                     (1295, 214, 0, 83),
                     (1326, 186, 1, 71),
                     (1344, 157, 1, 54),
@@ -300,15 +306,32 @@ def upper(skin, wool, ribbing, shirt, ivory):
             ivory,
             (306 * s, -91, 827),
             (5, 2, 5),
-            "Forearm" + side,
+            "Twist" + side,
         )
         hand(s, side, skin)
 
 
 def hand(s, side, skin):
+    def digit_weights(i):
+        pts = joints(i, s)
+
+        def weights(x, y, z):
+            a, b, c = [
+                smooth((p[2] - z + r) / (2 * r)) for p, r in zip(pts, [13, 11, 9])
+            ]
+            stem = digits[i] + "."
+            return [
+                ("Hand" + side, 1 - a),
+                (stem + "1" + side, a - b),
+                (stem + "2" + side, b - c),
+                (stem + "3" + side, c),
+            ]
+
+        return weights
+
     def wrist(x, y, z):
         t = smooth((z - 799) / 48)
-        return [("Forearm" + side, t), ("Hand" + side, 1 - t)]
+        return [("Twist" + side, t), ("Hand" + side, 1 - t)]
 
     loft(
         "Palm" + side,
@@ -329,7 +352,7 @@ def hand(s, side, skin):
     loft(
         "Thumb" + side,
         skin,
-        "Hand" + side,
+        digit_weights(4),
         [
             (z, x * s, y, w, w * 1.1)
             for z, x, y, w in [
@@ -343,19 +366,22 @@ def hand(s, side, skin):
         ],
         n=24,
     )
-    for i, h in enumerate([670, 662, 668, 682]):
+    for i, h in enumerate(tips):
         y = -99 + 26 * i
         loft(
             "Finger %d" % (i + 1) + side,
             skin,
-            "Hand" + side,
+            digit_weights(i),
             [
                 (z, s * x, y + dy, w, w * 0.82)
                 for z, x, dy, w in [
                     (h, 289, 6, 6),
                     (h + 5, 289, 5, 13),
+                    (h + 13, 296, 4, 14),
                     (h + 21, 302, 3, 15),
+                    (h + 32, 307, 2, 15.5),
                     (h + 44, 311, 1, 16),
+                    (h + 50, 312, 1, 16),
                     (743, 312, 0, 17),
                     (756, 310, 0, 17),
                 ]
@@ -507,7 +533,10 @@ def shoes(ivory):
     rubber = paint("Gum rubber", (0.049, 0.026, 0.019), 0.65)
     brass = paint("Oxidised brass", (0.47, 0.215, 0.067), 0.33, metal=0.72)
     for s, side in sides:
-        bone = "Foot" + side
+
+        def bone(x, y, z):
+            t = smooth((-y - 84) / 57)
+            return [("Foot" + side, 1 - t), ("Toe" + side, t)]
 
         def point(x, y, z):
             return s * (134 + x - 0.134 * y), y, z
