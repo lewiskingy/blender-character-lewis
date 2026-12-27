@@ -1,12 +1,18 @@
-# Northlight
+# Lewis · Blender character asset
+
+This repository is the starting point for a stylised 3D likeness of Lewis. The current builder, manifest and cover still describe the Northlight starter.
+
+For likeness, proportions, materials and expression tests, see the [visual style and look development](AGENTS.md#look-development-for-reusable-assets) in AGENTS.md and its [reference studies and texture sources](AGENTS.md#resources-for-asset-authors).
+
+## Current example · Northlight
 
 ![Northlight, a red and white coastal beacon](art/cover.jpg)
 
 A reusable 16-metre lighthouse modelled in Python. The collection includes the tower, brass lens, windows, gallery and stairs. Its lens has an emissive material. A sweeping beam, environment and camera belong to the film.
 
-## Create an asset
+## Moving from the example to Lewis
 
-Use this GitHub template to create a repo such as `blender-props-northlight`. Add the topic `blender-asset`. For a private copy give Atlas Blender Reader read access, then refresh **Assets**. For a new design follow [AGENTS.md](AGENTS.md).
+Replace the example builder, manifest, preview and cover together. Set the kind to `character` and document the finished collection, rig and controls. Until then, the following contract and build commands apply to Northlight.
 
 | Contract | Value |
 | --- | --- |
@@ -29,18 +35,18 @@ blender -b --factory-startup --python-exit-code 1 -P build.py -- output/northlig
 blender -b --factory-startup --python-exit-code 1 -P preview.py -- output/northlight.blend art/cover.jpg
 ```
 
-## Use in a film
+## Test the current example in a film
 
-After committing the asset, run this in the asset checkout with the [renderer](https://github.com/lewiskingy/blender-renderer) beside it. Substitute the actual GitHub slug.
+After committing the asset, run this in the asset checkout with the [renderer](https://github.com/lewiskingy/blender-renderer) beside it. Use these example values only while the repository exports Northlight. Regenerate the pin and update the export names when the character is ready.
 
 ```bash
-python3 ../blender-renderer/pin.py lewiskingy/blender-props-northlight . "$(git rev-parse HEAD)"
+python3 ../blender-renderer/pin.py lewiskingy/blender-character-lewis . "$(git rev-parse HEAD)"
 ```
 
 Put the printed pin under `assets.beacon` in the film’s `blender.lock.json`. Add the following entry to the film’s `blender-project.json` inside `assets`, using the same slug.
 
 ```json
-{"beacon": {"repository": "lewiskingy/blender-props-northlight", "version": "1.0.0", "exports": ["Northlight"]}}
+{"beacon": {"repository": "lewiskingy/blender-character-lewis", "version": "1.0.0", "exports": ["Northlight"]}}
 ```
 
 In the film’s `build(ctx)`, append the collection and position its root. Review the library’s exact code before rendering.
@@ -50,4 +56,4 @@ tower = ctx.assets.append("beacon", "Northlight")
 tower.objects["Foot"].location = (4, 2, 0)
 ```
 
-To use the template itself for a test, substitute `lewiskingy/blender-asset-template` in both places. The [project starter](https://github.com/lewiskingy/blender-project-template) is independent of this library.
+The [asset template](https://github.com/lewiskingy/blender-asset-template) contains the original example. The [project template](https://github.com/lewiskingy/blender-project-template) shows the film side of the workflow.
