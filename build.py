@@ -7,6 +7,7 @@ import bpy
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import studio
 import controls
+import form
 from studio import link, xyz, sides
 from portrait import portrait
 from tailoring import dress
@@ -26,8 +27,8 @@ def skeleton():
 
     def bone(name, parent, head, tail):
         b = data.edit_bones.new(name)
-        b.head = xyz(head)
-        b.tail = xyz(tail)
+        b.head = form.posepoint(head, name)
+        b.tail = form.posepoint(tail, name)
         if parent:
             b.parent = data.edit_bones[parent]
 
@@ -62,7 +63,7 @@ def skeleton():
         obj.parent_type = "BONE"
         obj.parent_bone = bone
         obj.location = data.bones[bone].matrix_local.to_3x3().inverted() @ (
-            xyz(p) - data.bones[bone].tail_local
+            form.posepoint(p, name) - data.bones[bone].tail_local
         )
 
     anchor("EyeLine", "Head", (0, -150, 1612))
@@ -78,9 +79,11 @@ def build(dest):
     group = studio.group = bpy.data.collections.new("Lewis")
     bpy.context.scene.collection.children.link(group)
     studio.rig = skeleton()
+    if not "--head" in sys.argv:
+        dress()
+        controls.correctives()
+        form.wardrobe()
     portrait()
-    dress()
-    controls.correctives()
     group.asset_mark()
     bpy.context.view_layer.update()
     for screen in bpy.data.screens:
@@ -94,7 +97,8 @@ def build(dest):
                 view.region_3d.view_rotation = xyz((0.24, -1, 0.07)).to_track_quat(
                     "Z", "Y"
                 )
-    bpy.ops.wm.save_as_mainfile(filepath=str(dest), compress=True)
+    if dest:
+        bpy.ops.wm.save_as_mainfile(filepath=str(dest), compress=True)
 
 
 if __name__ == "__main__":

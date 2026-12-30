@@ -4,6 +4,7 @@ import bpy
 from math import sin, cos, tau, radians
 from mathutils import Vector
 import studio
+import form
 from studio import sides, xyz, g, smooth
 
 digits = ["Index", "Middle", "Ring", "Little", "Thumb"]
@@ -57,7 +58,10 @@ def extend(data, bone):
         hand = ctl("HandIK", "Master", (306 * s, -41, 837))
         for part, parent in [("Foot", ball), ("Toe", toe), ("Hand", hand)]:
             src = data.edit_bones[part + side]
-            hidden.append(ctl("MCH." + part, parent, src.head * 1000, src.tail * 1000))
+            key = ctl("MCH." + part, parent, src.head * 1000, src.tail * 1000)
+            data.edit_bones[key].head = src.head
+            data.edit_bones[key].tail = src.tail
+            hidden.append(key)
         for part, name, loc in [
             ("Thigh", "Knee", (118 * s, -510, 493)),
             ("UpperArm", "Elbow", (483 * s, 335, 1050)),
@@ -66,7 +70,7 @@ def extend(data, bone):
             # Rest local X points into the bend plane.
             b = data.edit_bones[part + side]
             bend = b.tail - b.head
-            b.align_roll((xyz(loc) - b.head).cross(bend))
+            b.align_roll((form.posepoint(loc, name) - b.head).cross(bend))
         for i, digit in enumerate(digits):
             parent = "Hand" + side
             pts = joints(i, s)
@@ -223,48 +227,8 @@ def setup(rig, hidden):
     rig.data.display_type = "OCTAHEDRAL"
 
 
-def gaze(obj, side):
-    """Slide the iris along the same shallow surface used for the sclera."""
-    from portrait import front
-
-    s = 1 if side == ".L" else -1
-    obj.shape_key_add(name="Basis")
-    for axis, delta in [(0, 8), (0, -8), (2, 5), (2, -5)]:
-        key = obj.shape_key_add(
-            name="Look " + ("+" if delta > 0 else "-") + "XYZ"[axis], from_mix=False
-        )
-
-        def depth(x, z):
-            u = s * x - 58
-            v = z - 1612 + 1.5 * u / 38
-            return front(x, z) + 0.014 * u * u + 0.021 * v * v
-
-        for vert in key.data:
-            x, y, z = vert.co * 1000
-            old = depth(x, z)
-            if axis == 0:
-                x += delta
-            else:
-                z += delta
-            vert.co = xyz((x, y + depth(x, z) - old, z))
-        d = key.driver_add("value").driver
-        v = d.variables.new()
-        v.type = "TRANSFORMS"
-        v.name = "aim"
-        t = v.targets[0]
-        t.id = studio.rig
-        t.bone_target = "Gaze"
-        t.transform_space = "LOCAL_SPACE"
-        t.transform_type = "LOC_" + "XYZ"[axis]
-        d.expression = (
-            f"min(1,max(0,aim*{(1 if delta>0 else -1)* (5 if axis==0 else 7)}))"
-        )
-
-
 def correctives():
     for obj in studio.group.objects:
-        if obj.name.startswith(("Iris", "Catchlight")):
-            gaze(obj, ".L" if ".L" in obj.name else ".R")
         if not obj.name.startswith(
             (
                 "Jeans • straight",
