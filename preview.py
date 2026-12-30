@@ -32,20 +32,23 @@ def append_checked(path):
     assert len(rig.data.bones) == 107
     textures = [img for img in bpy.data.images if img.source == "FILE"]
     assert {entry.filepath for img in textures for entry in img.packed_files} == {
+        "//maps/front.png",
+        "//maps/profile.png",
         "//textiles/stockinette.png",
         "//textiles/caban_disp_1k.jpg",
     }
     for img in textures:
-        assert img.packed_file and img.colorspace_settings.name == "Non-Color"
+        space = "sRGB" if img.packed_files[0].filepath.startswith("//maps/") else "Non-Color"
+        assert img.packed_file and img.colorspace_settings.name == space, (img.name, img.colorspace_settings.name, space)
         assert all(f.filepath.startswith("//") for f in img.packed_files)
     assert objects["Shirt • point collar.L"] and objects["Shirt • point collar.R"]
     assert sum(o.name.endswith(" • nap") for o in objects) == 4
     assert all(item.library is None for item in bpy.data.user_map())
     for name, pos in {
-        "EyeLine": (0, -0.15, 1.612),
-        "Crown": (0, 0, 1.803),
-        "Grip.L": (0.29, -0.062, 0.757),
-        "Grip.R": (-0.29, -0.062, 0.757),
+        "EyeLine": (0, -0.107, 1.681),
+        "Crown": (0, 0, 1.8034),
+        "Grip.L": (0.2668, -0.05394, 0.7592),
+        "Grip.R": (-0.2668, -0.05394, 0.7592),
     }.items():
         assert (objects[name].matrix_world.translation - Vector(pos)).length < 0.0001
     meshes = [obj for obj in objects if obj.type == "MESH"]
@@ -61,13 +64,15 @@ def append_checked(path):
         rig.update_tag()
         bpy.context.view_layer.update()
         assert (
-            objects["Crown"].matrix_world.translation - Vector((t, 0, 1.803))
+            objects["Crown"].matrix_world.translation - Vector((t, 0, 1.8034))
         ).length < 0.0001
         for obj in meshes:
             keys = obj.data.shape_keys
             if keys:
                 for k in list(keys.key_blocks)[1:]:
                     expected = t if k.name in spec["controls"] else 0
+                    if k.name == "Lid lift":
+                        expected = (1 - t) * 0.62 * t
                     assert abs(k.value - expected) < 0.0001, (k.name, k.value, expected)
     check_controls(objects)
     return group
@@ -112,7 +117,7 @@ def check_controls(objects):
     assert bones["Foot.R"].head.z > 0.12
     assert (bones["Hand.L"].head - bones["HandIK.L"].head).length < 0.0002
     keys = objects["Iris.R"].data.shape_keys.key_blocks
-    assert keys["Look +X"].value > 0.59 and keys["Look -Z"].value > 0.69
+    assert keys["Aim +X"].value > 0.59 and keys["Aim -Z"].value > 0.69
     for name in ["Hips", "HandIK.L", "Ball.R", "Gaze"]:
         bones[name].location = (0, 0, 0)
         bones[name].rotation_quaternion = (1, 0, 0, 0)
@@ -195,7 +200,7 @@ def studio(group, mode):
         light((x, -0.7, 0.45), (x, 0, 0.45), 6, 1.5, (0.76, 0.88, 1))
     if not full or cover:
         model = group
-        scale = 3.51 if cover else 1
+        scale = 4.45 if cover else 1
         if cover:
             # Second, independently posed copy in the foreground.
             with bpy.data.libraries.load(str(library.resolve()), link=False) as (
@@ -213,17 +218,17 @@ def studio(group, mode):
                     if obj.type == "ARMATURE":
                         rig = obj
             big.scale = (scale,) * 3
-            big.location = (-0.62, -4, 2.081 - 1.802 * scale)
+            big.location = (-0.62, -4, 2.081 - 1.818 * scale)
             big.rotation_euler.z = radians(31)
-            rig["Smile"] = 0.86
-            rig["BrowLift"] = 0.27
+            rig["Smile"] = 0.34
+            rig["BrowLift"] = 0.09
             rig.pose.bones["Head"].rotation_mode = "XYZ"
             rig.pose.bones["Head"].rotation_euler = (0.015, -0.19, 0.037)
             rig.update_tag()
-            target = big.location + Vector((0, 0, 1.6 * scale))
+            target = big.location + Vector((0, 0, 1.65 * scale))
         else:
-            target = Vector((0, 0, 1.575))
-            cam.data.ortho_scale = 0.61
+            target = Vector((0, 0, 1.63))
+            cam.data.ortho_scale = 0.438
             cam.location = (0, -3, 1.68)
             aim(cam, target)
             a = {"front": 0, "profile": -90, "back": -170}.get(mode, -26)

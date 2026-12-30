@@ -20,6 +20,11 @@ def check(src):
     rig = bpy.data.objects["Lewis Rig"]
     b = rig.pose.bones
     mug = bpy.data.objects["Marigold • mug"]
+    # Contact tests only need the rig, anchors and contact surfaces. Skip
+    # evaluating dense portrait hair on every frame of this temporary load.
+    for obj in bpy.data.collections["Lewis"].objects:
+        if obj.name.startswith(("Groom •", "Lewis • craniofacial", "Jumper •")):
+            obj.hide_viewport = True
     deps = bpy.context.evaluated_depsgraph_get()
     assert scene.frame_end == END and scene.render.fps == 24
     assert not bpy.data.libraries and all(
@@ -147,7 +152,7 @@ def check(src):
             check_grip()
             assert rig["Index.L"] > 0.78 and rig["Thumb.L"] < 0
             assert (
-                bpy.data.objects["Iris.L"].data.shape_keys.key_blocks["Look +X"].value
+                bpy.data.objects["Iris.L"].data.shape_keys.key_blocks["Aim +X"].value
                 > 0.3
             )
             assert (

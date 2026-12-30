@@ -130,12 +130,17 @@ def upper(skin, wool, ribbing, shirt, ivory):
     # opening at centre front. Only the visible yoke is needed under the knit.
     def stand(a, t):
         return (
-            (110 - 26 * t) * sin(a),
-            4 - (114 - 35 * t) * cos(a),
-            1355 + 67 * t - (50 - 23 * t) * cos(a),
+            (110 - 23 * t) * sin(a),
+            4 - (114 - 35 * t) * cos(a) - 12 * smooth((t - 0.45) / 0.55) * g(a, 1.07),
+            1353 + 63 * t - (50 - 23 * t) * cos(a),
         )
 
     def finish_panel(obj):
+        uv = obj.data.uv_layers.new()
+        n = 61 if "point" in obj.name else 49
+        for k, loop in enumerate(obj.data.loops):
+            v, u = divmod(loop.vertex_index, n)
+            uv.data[k].uv = (u * 1.2 / n, v * 0.021)
         m = obj.modifiers.new("Double cloth", "SOLIDIFY")
         m.thickness = 0.0022
         m.offset = 0
@@ -160,7 +165,7 @@ def upper(skin, wool, ribbing, shirt, ivory):
         pts = []
         for j in range(21):
             t = j / 20
-            opening = 0.121 * smooth((t - 0.48) / 0.52)
+            opening = 0.159 * smooth((t - 0.36) / 0.64)
             for i in range(49):
                 a = s * (opening + (pi - opening) * i / 48)
                 pts.append(stand(a, t))
@@ -176,13 +181,21 @@ def upper(skin, wool, ribbing, shirt, ivory):
 
         def collar(u, v):
             # Continuous roll from the nape to a conventional long point.
-            a = 0.12 + u * (pi - 0.12)
+            a = 0.159 + u * (pi - 0.159)
             front = g(u, 0.26)
-            a += 0.235 * v * front
+            a += (0.301 + 0.036 * s) * v * front
             x, y, z = stand(a, 1)
-            roll = 2 + 4 * sin(pi * v) + v * (12 + 40 * front)
+            roll = (
+                3.4
+                + 4.2 * sin(pi * v)
+                + v * (13 + 41 * front)
+                + front * (0.59 * sin(v * 17 + 12 * u) + 1.4 * s * v)
+            )
             length = (
-                36 + 28 * g(u, 0.095) * g(u, 0.17) + 7 * front - 3 * g(u - 0.15, 0.08)
+                35
+                + (28 + s * 3) * g(u, 0.095) * g(u, 0.17)
+                + 7 * front
+                - 3 * g(u - 0.15, 0.08)
             )
             return (
                 s * (x + roll * sin(a)),
@@ -205,11 +218,11 @@ def upper(skin, wool, ribbing, shirt, ivory):
             p = Vector(collar(u, v))
             du = Vector(collar(u + 0.001, v)) - p
             dv = Vector(collar(u, v + 0.001)) - p
-            return p - s * du.cross(dv).normalized() * 1.12
+            return p - s * du.cross(dv).normalized() * 1.72
 
         edge = [stitch(0.009, i / 24) for i in range(1, 24)]
         edge.extend(stitch(i / 60, 0.96) for i in range(1, 59))
-        line("Collar • edge stitch" + side, thread, edge, 0.39, "Chest")
+        line("Collar • edge stitch" + side, thread, edge, 0.21, "Chest")
 
         def arm(x, y, z):
             top = smooth((z - 984) / 120)
@@ -634,7 +647,22 @@ def dress():
         "Moss • lambswool", (0.004, 0.011, 0.006), (0.066, 0.115, 0.063), knit
     )
     ribbing = fabric("Moss • rib", (0.004, 0.009, 0.004), (0.056, 0.094, 0.048), knit)
-    shirt = paint("Sky • Oxford", (0.32, 0.484, 0.607), 0.78, 0.08, grain=160)
+    shirt = paint("Sky • Oxford", (0.18, 0.286, 0.45), 0.74, 0.12, cloth=0.00037)
+    # A cotton Oxford combines a white weft with alternating dyed warp yarns.
+    nodes = shirt.node_tree.nodes
+    link = shirt.node_tree.links.new
+    bs = nodes.get("Principled BSDF")
+    wave = nodes.new("ShaderNodeTexWave")
+    wave.location = (-700, 620)
+    wave.inputs["Scale"].default_value = 81.0
+    wave.inputs["Distortion"].default_value = 0.29
+    link(nodes.get("Texture Coordinate").outputs["UV"], wave.inputs["Vector"])
+    pattern = nodes.new("ShaderNodeMixRGB")
+    pattern.location = (-355, 605)
+    pattern.inputs[1].default_value = (0.057, 0.11, 0.18, 1)
+    pattern.inputs[2].default_value = (0.235, 0.365, 0.512, 1)
+    link(wave.outputs["Fac"], pattern.inputs[0])
+    link(pattern.outputs[0], bs.inputs["Base Color"])
     ivory = paint("Parchment", (0.86, 0.742, 0.542), 0.51)
     denim = fabric("Indigo • twill", (0.003, 0.007, 0.016), (0.032, 0.067, 0.126))
     trim = paint("Indigo • reverse", (0.034, 0.071, 0.123), 0.66, 0.14, cloth=0.0008)

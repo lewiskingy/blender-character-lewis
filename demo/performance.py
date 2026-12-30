@@ -23,7 +23,7 @@ STRIDES = {
 }
 ANKLE = 0.099
 WRIST = V((0.611, -0.056, 0.728))
-MUG = WRIST + V((-0.137, -0.071, -0.008))
+MUG = WRIST + V((-0.137, -0.07673, -0.0089))
 TABLE = MUG.z - 0.071
 
 
@@ -98,8 +98,8 @@ def shoe(f, s):
         break
     # Same reverse-foot pivot chain as the rig. The unrolled forefoot
     # remains fixed as the hindfoot rotates about the ball.
-    h = V((0, 0.091, -ANKLE))
-    b = V((s * 0.015, -0.115, -ANKLE))
+    h = V((0, 0.088998, -ANKLE))
+    b = V((s * 0.01467, -0.11247, -ANKLE))
     ankle = p + yaw(a) @ (h + pitch(heel) @ (b - h - pitch(ball) @ b))
     return p, a, heel, ball, ankle
 
@@ -199,7 +199,7 @@ def perform(rig, frame):
         (234, 0.849),
         (246, 0.856),
     )
-    z += 0.027 * step
+    z += 0.027 * step + 0.032 * (1 - sitting)
     lean = c(
         (1, 1),
         (13, 6),
@@ -253,8 +253,8 @@ def perform(rig, frame):
     feet = {s: shoe(f, s) for s, side in sides}
     for s, side in sides:
         ankle = feet[s][-1]
-        delta = ankle - V((x, y, 0)) - pelvis @ V((s * 0.1, 0, 0.001))
-        z = min(z, delta.z + sqrt(max(0, 0.765**2 - delta.x**2 - delta.y**2)))
+        delta = ankle - V((x, y, 0)) - pelvis @ V((s * 0.0978, 0, 0.001))
+        z = min(z, delta.z + sqrt(max(0, 0.797**2 - delta.x**2 - delta.y**2)))
     hip = V((x, y, z))
     b = bones["Hips"]
     key(
@@ -379,7 +379,7 @@ def perform(rig, frame):
         ),
     )
     torso = pelvis @ spine @ chest
-    rib = hip + pelvis @ V((0, 0, 0.126)) + pelvis @ spine @ V((0, 0, 0.17))
+    rib = hip + pelvis @ V((0, 0, 0.126)) + pelvis @ spine @ V((0, 0, 0.217))
     for s, side in sides:
         p, a, h, t, ankle = feet[s]
         move("FootIK" + side, p)
@@ -398,7 +398,7 @@ def perform(rig, frame):
         )
         turn("Clavicle" + side, clav)
         shoulder = rib + torso @ (
-            V((0.042 * s, 0, 0.159)) + clav @ V((0.162 * s, 0, 0))
+            V((0.03864 * s, 0, 0.236)) + clav @ V((0.14904 * s, 0, 0))
         )
         # Passive pendulum, then the hands lead the descent onto the chair.
         arc = (
@@ -419,7 +419,7 @@ def perform(rig, frame):
             )
             + 19 * s * swing
         )
-        dist = 0.484 - 0.058 * sitting - 0.02 * ramp(99, 108) * (1 - ramp(121, 133))
+        dist = 0.619 - 0.114 * sitting - 0.02 * ramp(99, 108) * (1 - ramp(121, 133))
         spread = c(
             (1, 0.105),
             (90, 0.105),
@@ -489,7 +489,7 @@ def perform(rig, frame):
             # Right hand settles outside the near knee, without following
             # the left shoulder across the lap during the reach.
             wrist = wrist.lerp(
-                V((-0.15, 0.048, 0.641)), ramp(120, 134) * (1 - ramp(191, 201))
+                V((-0.161, 0.048, 0.666)), ramp(120, 134) * (1 - ramp(191, 201))
             )
         turn("HandIK" + side, yaw(az) @ pitch(angle))
         move("HandIK" + side, wrist)

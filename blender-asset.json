@@ -4,7 +4,7 @@
   "sdk": "1.0.0",
   "kind": "character",
   "title": "Lewis",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "build": "build.py",
   "library": "lewis.blend",
   "units": "metres",
@@ -12,7 +12,7 @@
   "exports": {
     "Lewis": {
       "type": "COLLECTION",
-      "description": "Stylised adult, 1.803 m in shoes, facing −Y. IK/FK limbs, articulated hands, foot roll, gaze and closed-mouth expressions.",
+      "description": "Portrait of Lewis, 1.803 m in shoes, facing −Y. IK/FK limbs, articulated hands, foot roll, gaze and closed-mouth expressions. Optional glasses.",
       "anchors": {
         "Placement": "Ground between the shoes. Transform the entire character here.",
         "EyeLine": "Centre of gaze at rest, follows Head",
@@ -20,7 +20,7 @@
         "Grip.L": "Left palm, follows Hand.L",
         "Grip.R": "Right palm, follows Hand.R"
       },
-      "controls": ["Smile", "Blink", "BrowLift", "HandIK.L", "FootIK.L", "Index.L", "Middle.L", "Ring.L", "Little.L", "Thumb.L", "HandIK.R", "FootIK.R", "Index.R", "Middle.R", "Ring.R", "Little.R", "Thumb.R"]
+      "controls": ["Smile", "Blink", "BrowLift", "Glasses", "HandIK.L", "FootIK.L", "Index.L", "Middle.L", "Ring.L", "Little.L", "Thumb.L", "HandIK.R", "FootIK.R", "Index.R", "Middle.R", "Ring.R", "Little.R", "Thumb.R"]
     }
   },
   "assets": {}
